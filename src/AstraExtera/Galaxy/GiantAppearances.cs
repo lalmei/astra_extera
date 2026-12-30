@@ -27,6 +27,32 @@ public static class GiantAppearances
     /// <summary>Beyond roughly this, ring particles clump into moonlets instead of staying rings.</summary>
     public const double MaxRingOuterPlanetRadii = 4.20;
 
+    /// <summary>The narrowest ring kept, in planet radii.</summary>
+    public const double MinRingWidthPlanetRadii = 0.15;
+
+    /// <summary>
+    /// The bulk density every giant is given when its Roche limit is worked out, in kg/m³. Saturn's
+    /// is 690; it is the same figure <see cref="LocalSystem"/> uses for its moons.
+    /// </summary>
+    public const double GiantDensityKgPerCubicMetre = 700.0;
+
+    /// <summary>
+    /// Where a ring of this material stops being a ring, in planet radii: past its Roche limit the
+    /// particles' own gravity wins over the giant's tides and they gather into moonlets. Saturn's
+    /// dense rings end at 2.27 of its radii, just inside the 2.2 to 2.3 that water ice gives.
+    /// </summary>
+    public static double RingRocheLimitPlanetRadii(RingComposition composition)
+    {
+        var particleDensity = composition switch
+        {
+            RingComposition.Ice => 920.0,
+            RingComposition.RockAndDust => 2500.0,
+            _ => 1500.0
+        };
+
+        return 2.44 * Math.Cbrt(GiantDensityKgPerCubicMetre / particleDensity);
+    }
+
     public static GiantAppearance Sample(
         ref SplitMix64 rng,
         CompanionRole role,
@@ -246,12 +272,17 @@ public static class GiantAppearances
         var inner = rng.NextRange(MinRingInnerPlanetRadii, 1.85);
         var outer = inner + rng.NextRange(0.35, 2.30);
         outer = Math.Min(outer, MaxRingOuterPlanetRadii);
-        if (outer <= inner + 0.15)
+        if (outer <= inner + MinRingWidthPlanetRadii)
         {
-            outer = inner + 0.15;
+            outer = inner + MinRingWidthPlanetRadii;
         }
 
         var composition = SampleComposition(ref rng, role);
+
+        // A dense ring lives inside its own Roche limit. The draws above are kept as they were, so
+        // the rest of the system is unchanged by where the ring now has to stop.
+        outer = Math.Min(outer, RingRocheLimitPlanetRadii(composition));
+        inner = Math.Max(MinRingInnerPlanetRadii, Math.Min(inner, outer - MinRingWidthPlanetRadii));
         var opticalDepth = composition switch
         {
             RingComposition.Ice => rng.NextRange(0.35, 0.95),

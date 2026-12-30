@@ -108,6 +108,12 @@ inside a parent giant's regular moon family, with the home moon constrained to a
 orbit. Other giant moons can have periods as long as 120 Earth days; planet-world moons use a
 2-to-90-Earth-day range subject to the home world's Hill sphere.
 
+A giant's dense ring ends inside the Roche limit of its own material, about 2.2 giant radii for
+water ice and less for denser rock and soot. Moons, the parent's family included, orbit at least
+`LocalSystem.RingClearance` times the ring's outer edge; a moon that no longer fits between the ring
+and the family's outer limit is left out, while its mass is still drawn so the rest of the seed is
+unchanged. The home moon's day-long orbit lies far outside any dense ring and is never moved.
+
 ### Star field
 
 `StarFieldSampler` integrates the binned `StellarLuminosityFunction` along 192 directions and 72
