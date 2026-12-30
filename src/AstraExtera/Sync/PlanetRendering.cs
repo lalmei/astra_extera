@@ -42,12 +42,27 @@ internal static class PlanetRendering
         if (WithRing is null || appearance?.Ring is not { } ring) return face;
         // Geometry-only calls on the server never load the PNG.
         var texture = new NearBodyFace(pixels?.Size ?? 0, pixels?.Pixels ?? [], 1);
+        var profile = WithRingProfile is not null && art?.RadialRgba is { Length: > 0 } shipped
+            ? RingProfile.WithGaps(shipped, ring)
+            : null;
+
+        // A moon's dust ring is only drawn through a profile, which then reaches out to it and
+        // carries the division itself.
+        var dust = profile is not null && ring.Dust is { } fed && fed.OuterRadiusPlanetRadii > ring.OuterRadiusPlanetRadii
+            ? fed
+            : null;
+        if (dust is not null)
+        {
+            profile = RingProfile.WithDust(profile!, ring);
+        }
+
         var ringed = (NearBodyFace)WithRing.Invoke(face, [texture, art?.InnerRadiusFraction ?? 0d,
             art?.OuterRadiusFraction ?? 0d, art?.BakedOpenness ?? 0d, ring.InnerRadiusPlanetRadii,
-            ring.OuterRadiusPlanetRadii, ring.DivisionRadiusPlanetRadii, ring.OpticalDepth, openness,
+            dust?.OuterRadiusPlanetRadii ?? ring.OuterRadiusPlanetRadii,
+            dust is null ? ring.DivisionRadiusPlanetRadii : 0d, ring.OpticalDepth, openness,
             GiantAppearances.RingRollRadians(appearance)])!;
-        return WithRingProfile is not null && art?.RadialRgba is { Length: > 0 } profile
-            ? (NearBodyFace)WithRingProfile.Invoke(ringed, [profile])!
+        return profile is not null
+            ? (NearBodyFace)WithRingProfile!.Invoke(ringed, [profile])!
             : ringed;
     }
 }

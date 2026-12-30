@@ -108,6 +108,26 @@ inside a parent giant's regular moon family, with the home moon constrained to a
 orbit. Other giant moons can have periods as long as 120 Earth days; planet-world moons use a
 2-to-90-Earth-day range subject to the home world's Hill sphere.
 
+A giant's dense ring ends inside the Roche limit of its own material, about 2.2 giant radii for
+water ice and less for denser rock and soot. Moons, the parent's family included, orbit at least
+`LocalSystem.RingClearance` times the ring's outer edge; a moon that no longer fits between the ring
+and the family's outer limit is left out, while its mass is still drawn so the rest of the seed is
+unchanged. The home moon's day-long orbit lies far outside any dense ring and is never moved.
+A ring's division is placed by `GiantAppearances.WithResonantDivision` once the moons are known:
+it sits on the 2:1 resonance of the innermost moon whose resonance falls inside the ring, the way
+Mimas keeps Saturn's Cassini division, and a ring that no resonance reaches is undivided.
+Up to three narrow lanes kept clear by moonlets (`PlanetRing.Gaps`, the way Pan keeps the Encke
+gap) sit in the outer part of a ring. They come from a random stream of their own, forked from the
+giant's draws, so adding them changed nothing else in a seed. `RingProfile.WithGaps` cuts them into
+the radial profile handed to AstraTerra, which draws the ring and its shadow from that profile.
+`GiantAppearances.WithMoonDust` sometimes gives a ringed giant a faint dust ring fed by one of its
+moons (`PlanetRing.Dust`, the way Enceladus feeds the E ring): thickest on the moon's orbit, outside
+the dense ring, and, around the parent giant, ending `LocalSystem.MoonDustClearance` inside the home
+moon's orbit. Its randomness is seeded from the ring rather than drawn from the system's stream.
+`RingProfile.WithDust` extends the profile handed to AstraTerra out to the dust and cuts the
+division into it, so the division is handed over as zero; the composed faces and the panel portraits
+show the dense ring only.
+
 ### Star field
 
 `StarFieldSampler` integrates the binned `StellarLuminosityFunction` along 192 directions and 72

@@ -237,7 +237,16 @@ public static class GalaxyFacts
         return $"{ring.CompositionLabel} rings, {F(ring.InnerRadiusPlanetRadii)}-{F(ring.OuterRadiusPlanetRadii)} planet radii, " +
                $"running {F(appearance.AscendingNodeDeg)} degrees from the orbital plane's node, {seen} " +
                $"({F(-GiantAppearances.RingBrightnessBoostMagnitudes(appearance))} mag brighter)" +
-               $"{(ring.HasDivision ? $", divided at {F(ring.DivisionRadiusPlanetRadii)}" : string.Empty)}";
+               $"{(ring.HasDivision ? $", divided at {F(ring.DivisionRadiusPlanetRadii)}" : string.Empty)}" +
+               ring.Gaps.Length switch
+               {
+                   0 => string.Empty,
+                   1 => ", one lane kept clear by a moonlet",
+                   var lanes => $", {lanes} lanes kept clear by moonlets"
+               } +
+               (ring.Dust is { } dust
+                   ? $", and a faint dust ring out to {F(dust.OuterRadiusPlanetRadii)} fed by the moon at {F(dust.PeakRadiusPlanetRadii)}"
+                   : string.Empty);
     }
 
     private static string CompanionTerm(CompanionRole role)
