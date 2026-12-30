@@ -27,6 +27,32 @@ public static class GiantAppearances
     /// <summary>Beyond roughly this, ring particles clump into moonlets instead of staying rings.</summary>
     public const double MaxRingOuterPlanetRadii = 4.20;
 
+    /// <summary>The narrowest ring kept, in planet radii.</summary>
+    public const double MinRingWidthPlanetRadii = 0.15;
+
+    /// <summary>
+    /// The bulk density every giant is given when its Roche limit is worked out, in kg/m³. Saturn's
+    /// is 690; it is the same figure <see cref="LocalSystem"/> uses for its moons.
+    /// </summary>
+    public const double GiantDensityKgPerCubicMetre = 700.0;
+
+    /// <summary>
+    /// Where a ring of this material stops being a ring, in planet radii: past its Roche limit the
+    /// particles' own gravity wins over the giant's tides and they gather into moonlets. Saturn's
+    /// dense rings end at 2.27 of its radii, just inside the 2.2 to 2.3 that water ice gives.
+    /// </summary>
+    public static double RingRocheLimitPlanetRadii(RingComposition composition)
+    {
+        var particleDensity = composition switch
+        {
+            RingComposition.Ice => 920.0,
+            RingComposition.RockAndDust => 2500.0,
+            _ => 1500.0
+        };
+
+        return 2.44 * Math.Cbrt(GiantDensityKgPerCubicMetre / particleDensity);
+    }
+
     public static GiantAppearance Sample(
         ref SplitMix64 rng,
         CompanionRole role,
@@ -246,12 +272,17 @@ public static class GiantAppearances
         var inner = rng.NextRange(MinRingInnerPlanetRadii, 1.85);
         var outer = inner + rng.NextRange(0.35, 2.30);
         outer = Math.Min(outer, MaxRingOuterPlanetRadii);
-        if (outer <= inner + 0.15)
+        if (outer <= inner + MinRingWidthPlanetRadii)
         {
-            outer = inner + 0.15;
+            outer = inner + MinRingWidthPlanetRadii;
         }
 
         var composition = SampleComposition(ref rng, role);
+
+        // A dense ring lives inside its own Roche limit. The draws above are kept as they were, so
+        // the rest of the system is unchanged by where the ring now has to stop.
+        outer = Math.Min(outer, RingRocheLimitPlanetRadii(composition));
+        inner = Math.Max(MinRingInnerPlanetRadii, Math.Min(inner, outer - MinRingWidthPlanetRadii));
         var opticalDepth = composition switch
         {
             RingComposition.Ice => rng.NextRange(0.35, 0.95),
@@ -259,10 +290,10 @@ public static class GiantAppearances
             _ => rng.NextRange(0.03, 0.22)
         };
 
-        // A moonlet in resonance sweeps one lane clear, the way Mimas keeps the Cassini division.
-        var division = rng.NextBool(0.55)
-            ? inner + ((outer - inner) * rng.NextRange(0.35, 0.75))
-            : 0.0;
+        // The division is where a moon's resonance clears a lane, so it waits for the moons; see
+        // WithResonantDivision. These draws are still taken so the rest of the seed is unchanged.
+        _ = rng.NextBool(0.55) ? rng.NextRange(0.35, 0.75) : 0.0;
+        const double division = 0.0;
 
         var (r, g, b) = composition switch
         {
@@ -282,6 +313,34 @@ public static class GiantAppearances
 
         return new PlanetRing(inner, outer, opticalDepth, division, composition, r, g, b);
     }
+
+    /// <summary>Where a division may sit, as a fraction of the ring's width in from either edge.</summary>
+    public const double DivisionEdgeMargin = 0.05;
+
+    /// <summary>
+    /// The ring with its division where a moon's 2:1 resonance falls, the way Mimas keeps the
+    /// Cassini division: a particle there goes round twice for every one of the moon's orbits, so
+    /// the moon tugs it at the same point each time and the lane stays clear. The innermost moon
+    /// whose resonance lands inside the ring sets it; with none, the ring is undivided.
+    /// </summary>
+    /// <param name="moonOrbitsPlanetRadii">The giant's moons' orbits, in its own radii.</param>
+    public static PlanetRing WithResonantDivision(PlanetRing ring, IEnumerable<double> moonOrbitsPlanetRadii)
+    {
+        var margin = ring.WidthPlanetRadii * DivisionEdgeMargin;
+        foreach (var orbit in moonOrbitsPlanetRadii.Order())
+        {
+            var resonance = orbit * TwoToOneResonanceFraction;
+            if (resonance > ring.InnerRadiusPlanetRadii + margin && resonance < ring.OuterRadiusPlanetRadii - margin)
+            {
+                return ring with { DivisionRadiusPlanetRadii = resonance };
+            }
+        }
+
+        return ring with { DivisionRadiusPlanetRadii = 0.0 };
+    }
+
+    /// <summary>A 2:1 resonance's orbit as a fraction of the moon's: half the period, so (1/2)^(2/3).</summary>
+    public static readonly double TwoToOneResonanceFraction = Math.Pow(0.5, 2.0 / 3.0);
 
     private static RingComposition SampleComposition(ref SplitMix64 rng, CompanionRole role)
     {
