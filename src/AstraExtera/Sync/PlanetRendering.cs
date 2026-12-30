@@ -47,7 +47,7 @@ internal static class PlanetRendering
             ring.OuterRadiusPlanetRadii, ring.DivisionRadiusPlanetRadii, ring.OpticalDepth, openness,
             GiantAppearances.RingRollRadians(appearance)])!;
         return WithRingProfile is not null && art?.RadialRgba is { Length: > 0 } profile
-            ? (NearBodyFace)WithRingProfile.Invoke(ringed, [profile])!
+            ? (NearBodyFace)WithRingProfile.Invoke(ringed, [RingProfile.WithGaps(profile, ring)])!
             : ringed;
     }
 }

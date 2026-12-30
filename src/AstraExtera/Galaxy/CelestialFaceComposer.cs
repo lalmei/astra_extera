@@ -264,8 +264,8 @@ public static class CelestialFaceComposer
                 var distance = Math.Sqrt(u * u + planeY * planeY);
                 var radius = distance * authored.OuterRadiusPlanetRadii / ringOuterPx;
                 var t = (radius - inner) / width;
-                if (t < 0 || t > 1 || (authored.HasDivision &&
-                    Math.Abs(radius - authored.DivisionRadiusPlanetRadii) < width * .025))
+                if (t < 0 || t > 1 || authored.IsClearedAt(radius) || (authored.HasDivision &&
+                    Math.Abs(radius - authored.DivisionRadiusPlanetRadii) < width * GiantAppearances.DivisionHalfWidthFraction))
                 {
                     continue;
                 }

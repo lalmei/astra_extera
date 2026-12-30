@@ -127,6 +127,13 @@ public static class PlanetPortraitSvg
             svg.AppendLine(HalfCircle(portrait.RingDivisionPx, front, "#0b1020", Math.Max(0.4, width * 0.18), 0.9));
         }
 
+        var scale = portrait.RingOuterPx / Math.Max(1e-6, ring.OuterRadiusPlanetRadii);
+        foreach (var gap in ring.Gaps)
+        {
+            svg.AppendLine(HalfCircle(scale * gap.RadiusPlanetRadii, front, "#0b1020",
+                Math.Max(0.25, scale * gap.WidthPlanetRadii), 0.75));
+        }
+
         svg.AppendLine("</g>");
     }
 

@@ -745,6 +745,13 @@ public static class GalaxyPanelPainter
                 Math.Max(0.4, width * 0.18),
                 0.9);
         }
+
+        var scale = portrait.RingOuterPx / Math.Max(1e-6, ring.OuterRadiusPlanetRadii);
+        foreach (var gap in ring.Gaps)
+        {
+            RingBand(ctx, portrait, scale * gap.RadiusPlanetRadii, openness, front, 0x0b1020,
+                Math.Max(0.25, scale * gap.WidthPlanetRadii), 0.75);
+        }
     }
 
     /// <summary>

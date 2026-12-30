@@ -93,6 +93,10 @@ public enum RingComposition
 /// Where the widest gap sits, swept clear by a resonance with an inner moon. Zero when the ring has
 /// no division worth drawing.
 /// </param>
+/// <param name="Gaps">
+/// The narrow lanes small moonlets keep clear inside the ring, the way Pan keeps the Encke gap.
+/// Empty for a ring authored before moonlets were, and for most rings.
+/// </param>
 public sealed record PlanetRing(
     double InnerRadiusPlanetRadii,
     double OuterRadiusPlanetRadii,
@@ -101,12 +105,71 @@ public sealed record PlanetRing(
     RingComposition Composition,
     float TintR,
     float TintG,
-    float TintB)
+    float TintB,
+    RingGap[]? Gaps = null)
 {
+    public RingGap[] Gaps { get; init; } = Gaps ?? [];
+
     public double WidthPlanetRadii => Math.Max(0.0, OuterRadiusPlanetRadii - InnerRadiusPlanetRadii);
 
     public bool HasDivision => DivisionRadiusPlanetRadii > InnerRadiusPlanetRadii
                                && DivisionRadiusPlanetRadii < OuterRadiusPlanetRadii;
+
+    /// <summary>Whether a moonlet's lane leaves the ring empty at this radius, in planet radii.</summary>
+    public bool IsClearedAt(double radiusPlanetRadii)
+    {
+        foreach (var gap in Gaps)
+        {
+            if (Math.Abs(radiusPlanetRadii - gap.RadiusPlanetRadii) < gap.WidthPlanetRadii * 0.5)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public bool Equals(PlanetRing? other)
+    {
+        if (other is null)
+        {
+            return false;
+        }
+
+        if (ReferenceEquals(this, other))
+        {
+            return true;
+        }
+
+        return InnerRadiusPlanetRadii.Equals(other.InnerRadiusPlanetRadii)
+               && OuterRadiusPlanetRadii.Equals(other.OuterRadiusPlanetRadii)
+               && OpticalDepth.Equals(other.OpticalDepth)
+               && DivisionRadiusPlanetRadii.Equals(other.DivisionRadiusPlanetRadii)
+               && Composition == other.Composition
+               && TintR.Equals(other.TintR)
+               && TintG.Equals(other.TintG)
+               && TintB.Equals(other.TintB)
+               && Gaps.SequenceEqual(other.Gaps);
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(InnerRadiusPlanetRadii);
+        hash.Add(OuterRadiusPlanetRadii);
+        hash.Add(OpticalDepth);
+        hash.Add(DivisionRadiusPlanetRadii);
+        hash.Add(Composition);
+        hash.Add(TintR);
+        hash.Add(TintG);
+        hash.Add(TintB);
+        foreach (var gap in Gaps)
+        {
+            hash.Add(gap);
+        }
+
+        return hash.ToHashCode();
+    }
 
     public string CompositionLabel => Composition switch
     {
@@ -116,6 +179,11 @@ public sealed record PlanetRing(
         _ => Composition.ToString()
     };
 }
+
+/// <summary>
+/// A lane a small moonlet keeps clear as it orbits inside a ring, in radii of the ring's planet.
+/// </summary>
+public sealed record RingGap(double RadiusPlanetRadii, double WidthPlanetRadii);
 
 /// <summary>
 /// A long-lived storm parked in one of a giant's bands: an anticyclone the size of a small world,

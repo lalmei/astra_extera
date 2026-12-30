@@ -455,7 +455,17 @@ public sealed record LocalSystem(
                 CompanionRole.ShepherdGiant,
                 giantMass.Value,
                 rings);
-            moons = PlaceMoonFamily(ref rng, starMass, orbitalAu, giantMass.Value, bulk);
+            moons = PlaceMoonFamily(ref rng, starMass, orbitalAu, giantMass.Value, bulk, giantAppearance.Ring);
+            if (giantAppearance.Ring is { } parentRing)
+            {
+                var parentRadius = GiantRadiusEarthRadii(giantMass.Value);
+                giantAppearance = giantAppearance with
+                {
+                    Ring = GiantAppearances.WithResonantDivision(
+                        parentRing,
+                        moons.Select(moon => moon.OrbitalDistanceEarthRadii / parentRadius))
+                };
+            }
             var home = moons.First(static moon => moon.Habitable);
             habitableMoonIndex = home.Index;
             moonOrbitEarthRadii = home.OrbitalDistanceEarthRadii;
@@ -597,12 +607,36 @@ public sealed record LocalSystem(
         return (finalEq, finalEq + gh, au, gh);
     }
 
+    /// <summary>How much further out each moon of a habitable moon's family orbits than the one inside it.</summary>
+    private const double MoonFamilySpacing = 1.18;
+
+    /// <summary>How far outside a ring's edge, as a multiple of it, the nearest moon may orbit.</summary>
+    public const double RingClearance = 1.08;
+
+    /// <summary>Most moons that fit between two orbits at the family's own spacing.</summary>
+    private static int FittingMoonCount(double inner, double outer)
+    {
+        var fit = 1;
+        for (var n = 2; n <= 8; n++)
+        {
+            if (Math.Pow(outer / inner, 1.0 / (n - 1)) < MoonFamilySpacing)
+            {
+                break;
+            }
+
+            fit = n;
+        }
+
+        return fit;
+    }
+
     private static SystemMoon[] PlaceMoonFamily(
         ref SplitMix64 rng,
         double starMassSolar,
         double giantAu,
         double giantMassEarth,
-        EarthAnalogWorld habitable)
+        EarthAnalogWorld habitable,
+        PlanetRing? ring)
     {
         var giantRadius = GiantRadiusEarthRadii(giantMassEarth);
         var roche = ComputeRocheLimitEarthRadii(giantRadius, habitable.RadiusEarth);
@@ -616,27 +650,30 @@ public sealed record LocalSystem(
         }
 
         var count = 1;
-        if (outer > inner * 1.18)
+        if (outer > inner * MoonFamilySpacing)
         {
-            var span = outer / inner;
-            for (var n = 2; n <= 8; n++)
-            {
-                if (Math.Pow(span, 1.0 / (n - 1)) < 1.18)
-                {
-                    break;
-                }
-
-                count = n;
-            }
-
-            count = rng.NextInt(1, count + 1);
+            count = rng.NextInt(1, FittingMoonCount(inner, outer) + 1);
         }
 
-        var factor = count == 1 ? 1.0 : Math.Pow(outer / inner, 1.0 / (count - 1));
         var oneDayOrbit = Math.Clamp(
             MoonOrbitForPeriodEarthRadii(giantMassEarth, 1.0),
             inner,
             outer);
+
+        // The count above is drawn as it always was. The family then starts outside the ring, since
+        // ring debris is what never became a moon; the home moon's day-long orbit sits several
+        // times further out than any dense ring reaches, so it is never moved. Moons that no longer
+        // fit between the ring and the edge of the family are the ones that never formed.
+        var drawnCount = count;
+        var ringEdge = ring is null ? 0.0 : ring.OuterRadiusPlanetRadii * giantRadius;
+        var clear = Math.Min(Math.Max(inner, ringEdge * RingClearance), oneDayOrbit);
+        if (clear > inner)
+        {
+            inner = clear;
+            count = Math.Min(count, FittingMoonCount(inner, outer));
+        }
+
+        var factor = count == 1 ? 1.0 : Math.Pow(outer / inner, 1.0 / (count - 1));
         var orbits = new double[count];
         if (count == 1)
         {
@@ -664,11 +701,20 @@ public sealed record LocalSystem(
 
         orbits[home] = oneDayOrbit;
 
+        // One mass is drawn for every moon the family was drawn with, placed or not, so the draws
+        // that follow are the same either way.
+        var masses = new double[drawnCount - 1];
+        for (var i = 0; i < masses.Length; i++)
+        {
+            masses[i] = rng.NextRange(0.008, 0.06);
+        }
+
+        var nextMass = 0;
         var moons = new SystemMoon[count];
         for (var i = 0; i < count; i++)
         {
             var habitableMoon = i == home;
-            var mass = habitableMoon ? habitable.MassEarth : rng.NextRange(0.008, 0.06);
+            var mass = habitableMoon ? habitable.MassEarth : masses[nextMass++];
             var radius = habitableMoon ? habitable.RadiusEarth : WorldRadiusFromMass(mass);
             moons[i] = new SystemMoon(
                 Index: i + 1,
@@ -919,6 +965,16 @@ public sealed record LocalSystem(
 
         var appearance = GiantAppearances.Sample(ref rng, giant.Role, giant.MassEarth, rings);
         var moons = PlaceGiantMoons(ref rng, starMassSolar, giant, appearance);
+        if (appearance.Ring is { } ring)
+        {
+            appearance = appearance with
+            {
+                Ring = GiantAppearances.WithResonantDivision(
+                    ring,
+                    moons.Select(moon => moon.OrbitalDistanceEarthRadii / giant.RadiusEarth))
+            };
+        }
+
         return giant with { Appearance = appearance, Moons = moons };
     }
 
@@ -948,7 +1004,7 @@ public sealed record LocalSystem(
         var giantRadius = giant.RadiusEarth;
         var roche = ComputeRocheLimitEarthRadii(giantRadius, 0.3);
         var ringEdge = appearance.Ring is { } ring ? ring.OuterRadiusPlanetRadii * giantRadius : 0.0;
-        var inner = Math.Max(roche * 1.15, ringEdge * 1.08);
+        var inner = Math.Max(roche * 1.15, ringEdge * RingClearance);
         var hill = HillSphereEarthRadii(giant.SemiMajorAxisAu, giant.MassEarth, starMassSolar);
 
         // Regular moons keep short months; anything out near the Hill radius is a captured body on
